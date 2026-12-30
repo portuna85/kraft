@@ -35,6 +35,11 @@ public class CommentService {
         return commentRepository.findViews(postId, PageRequest.of(page - 1, PAGE_SIZE));
     }
 
+    /** 화면에 표시하는 댓글 수. 삭제 표시만 남은 댓글은 세지 않는다. */
+    public long count(Long postId) {
+        return commentRepository.countByPostIdAndDeletedAtIsNull(postId);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("hasAnyRole('ADMIN', 'GUEST')")
     public CommentView add(Long postId, Long authorId, String content) {

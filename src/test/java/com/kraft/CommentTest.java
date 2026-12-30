@@ -79,6 +79,8 @@ class CommentTest extends IntegrationTest {
         assertThat(comments.count()).isEqualTo(2);
         mvc.perform(get("/posts/" + post.getId()).with(as(admin)))
                 .andExpect(content().string(containsString("삭제된 댓글입니다.")))
+                .andExpect(content().string(containsString(">댓글 0</h2>")))
+                .andExpect(content().string(containsString("글과 댓글 0개")))
                 .andExpect(content().string(not(containsString("관리자 수정"))))
                 .andExpect(content().string(not(containsString("남 댓글"))))
                 .andExpect(content().string(not(containsString("comments/" + own.getId()))));

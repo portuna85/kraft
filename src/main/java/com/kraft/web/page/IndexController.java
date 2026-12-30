@@ -26,6 +26,7 @@ public class IndexController {
     String detail(@PathVariable Long id, @RequestParam(defaultValue = "1") int commentPage, Model model) {
         model.addAttribute("post", postService.get(id));
         model.addAttribute("comments", commentService.list(id, Math.max(commentPage, 1)));
+        model.addAttribute("commentCount", commentService.count(id));
         return "post";
     }
 }

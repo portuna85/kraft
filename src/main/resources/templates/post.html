@@ -13,13 +13,13 @@
         <a th:href="@{/admin/posts/{id}/edit(id=${post.id})}">수정</a>
         <button type="button" class="danger" data-delete
                 th:attr="data-url=@{/api/v1/posts/{id}(id=${post.id})},data-next=@{/},
-                data-confirm=${'글과 댓글 ' + comments.totalElements + '개가 함께 삭제되며 되돌릴 수 없습니다. 삭제할까요?'}">
+                data-confirm=${'글과 댓글 ' + commentCount + '개가 함께 삭제되며 되돌릴 수 없습니다. 삭제할까요?'}">
             글 삭제
         </button>
     </div>
 
     <section aria-labelledby="comments-title">
-        <h2 id="comments-title" th:text="${'댓글 ' + comments.totalElements}"></h2>
+        <h2 id="comments-title" th:text="${'댓글 ' + commentCount}"></h2>
         <p id="no-comments" th:if="${comments.totalElements == 0}">아직 댓글이 없습니다.</p>
         <ul class="list" id="comments">
             <li th:each="comment : ${comments.content}">

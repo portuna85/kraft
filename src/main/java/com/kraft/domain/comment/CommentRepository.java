@@ -16,5 +16,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
             countQuery = "select count(c) from Comment c where c.post.id = :postId")
     Page<CommentView> findViews(@Param("postId") Long postId, Pageable pageable);
 
+    long countByPostIdAndDeletedAtIsNull(Long postId);
+
     Optional<Comment> findByIdAndPostId(Long id, Long postId);
 }
