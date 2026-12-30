@@ -1,8 +1,7 @@
 name: CI
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # CI/CD를 시작하기 전까지는 수동으로만 실행한다.
+  workflow_dispatch:
 
 permissions:
   contents: read
