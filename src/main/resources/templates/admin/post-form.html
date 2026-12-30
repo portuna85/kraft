@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${post == null ? '글쓰기' : '글 수정'})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <h1 th:text="${post == null ? '글쓰기' : '글 수정'}"></h1>
+    <form id="post-form"
+          th:attr="data-url=${post == null} ? @{/api/v1/posts} : @{/api/v1/posts/{id}(id=${post.id})},
+          data-method=${post == null ? 'POST' : 'PUT'},data-base=@{/posts/}">
+        <label for="title">제목</label>
+        <input id="title" name="title" required th:value="${post?.title}">
+        <label for="content">본문</label>
+        <textarea id="content" name="content" rows="18" required th:text="${post?.content}"></textarea>
+        <p class="error" role="alert"></p>
+        <button type="submit">저장</button>
+    </form>
+</main>
+</body>
+</html>

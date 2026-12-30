@@ -1,0 +1,21 @@
+# 로컬 개발 전용 MariaDB. 운영에 사용하지 않는다.
+name: kraft-dev
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: kraft
+      MARIADB_USER: kraft
+      MARIADB_PASSWORD: kraft-local-only
+      MARIADB_ROOT_PASSWORD: kraft-local-root
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - data:/var/lib/mysql
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+volumes:
+  data:

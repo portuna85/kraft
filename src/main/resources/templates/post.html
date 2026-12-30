@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${post.title})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <article>
+        <h1 th:text="${post.title}"></h1>
+        <p class="muted" th:text="${post.authorName + ' · ' + @kst.format(post.createdAt)}"></p>
+        <div class="text" th:text="${post.content}"></div>
+    </article>
+    <div class="actions" th:if="${isAdmin}">
+        <a th:href="@{/admin/posts/{id}/edit(id=${post.id})}">수정</a>
+        <button type="button" class="danger" data-delete
+                th:attr="data-url=@{/api/v1/posts/{id}(id=${post.id})},data-next=@{/},
+                data-confirm=${'글과 댓글 ' + comments.totalElements + '개가 함께 삭제되며 되돌릴 수 없습니다. 삭제할까요?'}">
+            글 삭제
+        </button>
+    </div>
+
+    <section aria-labelledby="comments-title">
+        <h2 id="comments-title" th:text="${'댓글 ' + comments.totalElements}"></h2>
+        <p id="no-comments" th:if="${comments.totalElements == 0}">아직 댓글이 없습니다.</p>
+        <ul class="list" id="comments">
+            <li th:each="comment : ${comments.content}">
+                <p class="muted" th:if="${comment.deleted()}">삭제된 댓글입니다.</p>
+                <th:block th:unless="${comment.deleted()}">
+                    <span class="muted" th:text="${comment.authorName + ' · ' + @kst.format(comment.createdAt)}"></span>
+                    <div class="text" th:text="${comment.content}"></div>
+                    <th:block th:if="${isAdmin or (me != null and me.id == comment.authorId)}">
+                        <div class="actions">
+                            <button type="button" class="link" data-edit>수정</button>
+                            <button type="button" class="link danger" data-delete
+                                    th:attr="data-url=@{/api/v1/posts/{p}/comments/{c}(p=${post.id},c=${comment.id})},
+                                    data-confirm='이 댓글을 삭제할까요?'">삭제</button>
+                        </div>
+                        <form class="comment-edit" hidden
+                              th:attr="data-url=@{/api/v1/posts/{p}/comments/{c}(p=${post.id},c=${comment.id})}">
+                            <textarea name="content" rows="4" required aria-label="댓글 수정"
+                                      th:text="${comment.content}"></textarea>
+                            <p class="error" role="alert"></p>
+                            <div class="actions">
+                                <button type="submit">저장</button>
+                                <button type="reset">취소</button>
+                            </div>
+                        </form>
+                    </th:block>
+                </th:block>
+            </li>
+        </ul>
+        <nav class="pager" aria-label="댓글 페이지" th:if="${comments.totalPages > 1}">
+            <a th:if="${comments.hasPrevious()}" th:href="@{/posts/{id}(id=${post.id},commentPage=${comments.number})}">이전</a>
+            <span th:text="${(comments.number + 1) + ' / ' + comments.totalPages}"></span>
+            <a th:if="${comments.hasNext()}" th:href="@{/posts/{id}(id=${post.id},commentPage=${comments.number + 2})}">다음</a>
+        </nav>
+
+        <form id="comment-form" th:if="${me != null}"
+              th:attr="data-url=@{/api/v1/posts/{id}/comments(id=${post.id})},
+              data-page=@{/posts/{id}(id=${post.id})},data-total=${comments.totalElements},data-size=${comments.size}">
+            <label for="comment-content">댓글</label>
+            <textarea id="comment-content" name="content" rows="4" required></textarea>
+            <p class="error" role="alert"></p>
+            <button type="submit">등록</button>
+        </form>
+        <p th:unless="${me != null}">
+            댓글을 쓰려면 <a th:href="@{/login(postId=${post.id})}">로그인</a>해 주세요.
+        </p>
+    </section>
+</main>
+</body>
+</html>

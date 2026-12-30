@@ -1,3 +1,40 @@
 spring:
   application:
     name: kraft
+  profiles:
+    # 프로필 없이 실행하면 로컬 개발 설정을 쓴다. 운영은 반드시 SPRING_PROFILES_ACTIVE=prod를 지정한다.
+    default: local
+  datasource:
+    url: ${KRAFT_DB_URL}
+    username: ${KRAFT_DB_USERNAME}
+    password: ${KRAFT_DB_PASSWORD}
+  mail:
+    host: ${KRAFT_MAIL_HOST}
+    port: ${KRAFT_MAIL_PORT:587}
+    username: ${KRAFT_MAIL_USERNAME:}
+    password: ${KRAFT_MAIL_PASSWORD:}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+kraft:
+  mail:
+    from: ${KRAFT_MAIL_FROM:${spring.mail.username}}
+  rate-limit:
+    login: { requests: 10, window: 1m }
+    signup: { requests: 5, window: 10m }
+    email: { requests: 10, window: 10m }
+    check: { requests: 30, window: 1m }
+    comment: { requests: 10, window: 1m }

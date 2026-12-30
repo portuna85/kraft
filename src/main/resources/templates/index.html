@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Kraft')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <h1>Kraft</h1>
+    <p class="muted">개인 블로그입니다.</p>
+    <p th:if="${posts.isEmpty()}">표시할 글이 없습니다.</p>
+    <ul class="list">
+        <li th:each="post : ${posts.content}">
+            <a th:href="@{/posts/{id}(id=${post.id})}" th:text="${post.title}"></a>
+            <span class="muted" th:text="${post.authorName + ' · ' + @kst.format(post.createdAt)}"></span>
+        </li>
+    </ul>
+    <nav class="pager" aria-label="글 목록 페이지" th:if="${posts.totalPages > 1}">
+        <a th:if="${posts.hasPrevious()}" th:href="@{/(page=${posts.number})}">이전</a>
+        <span th:text="${(posts.number + 1) + ' / ' + posts.totalPages}"></span>
+        <a th:if="${posts.hasNext()}" th:href="@{/(page=${posts.number + 2})}">다음</a>
+    </nav>
+</main>
+</body>
+</html>

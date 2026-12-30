@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <property name="LOG_DIR" value="${KRAFT_LOG_DIR:-logs}"/>
+    <property name="TIME" value="%d{yyyy-MM-dd HH:mm:ss.SSS XXX, Asia/Seoul}"/>
+    <property name="APP_PATTERN"
+              value="${TIME} %-5level [%thread] req=%X{requestId:--} user=%X{userId:--} %logger{40} - %msg%n%wEx"/>
+    <!-- IP는 access·security 파일에만 남긴다. -->
+    <property name="IP_PATTERN"
+              value="${TIME} %-5level req=%X{requestId:--} user=%X{userId:--} ip=%X{ip:--} %msg%n%wEx"/>
+
+    <!-- DB 오류 메시지에는 입력값(이메일 등)이 섞인다. 처리되지 않은 예외는 RequestLogFilter가 기록한다. -->
+    <logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="OFF"/>
+    <logger name="org.hibernate.orm.jdbc.error" level="OFF"/>
+
+    <!-- 일회성 명령은 실행 중인 서버와 같은 파일을 쓰지 않는다. -->
+    <springProfile name="admin">
+        <appender name="ADMIN_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/kraft-admin.log</file>
+            <encoder><pattern>${APP_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/kraft-admin-%d{yyyy-MM-dd, Asia/Seoul}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>90</maxHistory>
+                <totalSizeCap>1GB</totalSizeCap>
+            </rollingPolicy>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="ADMIN_FILE"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="!admin">
+        <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/kraft.log</file>
+            <encoder><pattern>${APP_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/kraft-%d{yyyy-MM-dd, Asia/Seoul}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>30</maxHistory>
+                <totalSizeCap>1GB</totalSizeCap>
+            </rollingPolicy>
+        </appender>
+
+        <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <filter class="ch.qos.logback.classic.filter.ThresholdFilter"><level>WARN</level></filter>
+            <file>${LOG_DIR}/kraft-error.log</file>
+            <encoder><pattern>${APP_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/kraft-error-%d{yyyy-MM-dd, Asia/Seoul}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>30</maxHistory>
+                <totalSizeCap>1GB</totalSizeCap>
+            </rollingPolicy>
+        </appender>
+
+        <appender name="ACCESS_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/kraft-access.log</file>
+            <encoder><pattern>${IP_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/kraft-access-%d{yyyy-MM-dd, Asia/Seoul}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>30</maxHistory>
+                <totalSizeCap>1GB</totalSizeCap>
+            </rollingPolicy>
+        </appender>
+
+        <appender name="SECURITY_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/kraft-security.log</file>
+            <encoder><pattern>${IP_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/kraft-security-%d{yyyy-MM-dd, Asia/Seoul}.%i.log.gz</fileNamePattern>
+                <maxFileSize>50MB</maxFileSize>
+                <maxHistory>90</maxHistory>
+                <totalSizeCap>1GB</totalSizeCap>
+            </rollingPolicy>
+        </appender>
+
+        <logger name="kraft.access" level="INFO" additivity="false">
+            <appender-ref ref="ACCESS_FILE"/>
+        </logger>
+        <logger name="kraft.security" level="INFO" additivity="false">
+            <appender-ref ref="SECURITY_FILE"/>
+        </logger>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="APP_FILE"/>
+            <appender-ref ref="ERROR_FILE"/>
+        </root>
+    </springProfile>
+
+    <!-- 바인딩 값(org.hibernate.orm.jdbc.bind)은 켜지 않는다. -->
+    <springProfile name="local">
+        <logger name="com.kraft" level="DEBUG"/>
+        <logger name="org.hibernate.SQL" level="DEBUG"/>
+    </springProfile>
+</configuration>

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('로그인')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <h1>로그인</h1>
+    <p th:if="${param.registered}" role="status">가입했습니다. 로그인해 주세요.</p>
+    <p th:if="${param.error}" class="error" role="alert">이메일 또는 비밀번호를 확인해 주세요.</p>
+    <form th:action="@{/login}" method="post">
+        <label for="email">이메일</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">로그인</button>
+    </form>
+</main>
+</body>
+</html>

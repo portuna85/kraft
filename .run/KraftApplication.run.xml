@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="KraftApplication (local)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="kraft.main" />
+    <option name="ACTIVE_PROFILES" value="local" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.kraft.KraftApplication" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

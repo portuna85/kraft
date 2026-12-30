@@ -1,0 +1,12 @@
+# compose.yaml의 개발용 DB
+spring:
+  mail:
+    host: 127.0.0.1
+    port: 1025
+  datasource:
+    url: jdbc:mariadb://127.0.0.1:3307/kraft
+    username: kraft
+    password: kraft-local-only
+kraft:
+  mail:
+    from: no-reply@kraft.local

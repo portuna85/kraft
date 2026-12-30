@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:if="${_csrf}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf}" th:content="${_csrf.headerName}">
+    <title th:text="${title}">Kraft</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+<header th:fragment="header">
+    <a class="brand" th:href="@{/}">Kraft</a>
+    <nav aria-label="주 메뉴">
+        <th:block th:if="${me == null}">
+            <a th:href="@{/login}">로그인</a>
+            <a th:href="@{/signup}">회원가입</a>
+        </th:block>
+        <th:block th:if="${me != null}">
+            <span th:text="${me.nickname}"></span>
+            <a th:if="${isAdmin}" th:href="@{/admin/posts/new}">글쓰기</a>
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="link">로그아웃</button>
+            </form>
+        </th:block>
+    </nav>
+</header>
+</body>
+</html>
