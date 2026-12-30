@@ -8,8 +8,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RateLimitTest {
 
@@ -17,12 +19,57 @@ class RateLimitTest {
     private final RateLimitFilter filter = new RateLimitFilter(new RateLimitProperties(two, two, two, two, two));
 
     private int call(String path, String address) throws Exception {
+        return send(filter, path, address).getStatus();
+    }
+
+    private static MockHttpServletResponse send(RateLimitFilter target, String path, String address)
+            throws Exception {
         var request = new MockHttpServletRequest("POST", path);
         request.setServletPath(path);
         request.setRemoteAddr(address);
         var response = new MockHttpServletResponse();
+        target.doFilter(request, response, new MockFilterChain());
+        return response;
+    }
+
+    @Test
+    void windowResetsAndExpiredEntriesAreDropped() throws Exception {
+        var now = new AtomicLong(1_000);
+        var timed = new RateLimitFilter(new RateLimitProperties(two, two, two, two, two), now::get);
+        assertThat(send(timed, "/login", "10.0.0.1").getStatus()).isEqualTo(200);
+        assertThat(send(timed, "/login", "10.0.0.1").getStatus()).isEqualTo(200);
+        now.addAndGet(59_999);
+        var blocked = send(timed, "/api/v1/posts/1/comments", "10.0.0.2");
+        assertThat(blocked.getStatus()).isEqualTo(200);
+        var response = send(timed, "/login", "10.0.0.1");
+        assertThat(response.getStatus()).isEqualTo(429);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("1");
+        now.addAndGet(1);
+        assertThat(send(timed, "/login", "10.0.0.1").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void apiRejectionsUseTheCommonErrorShape() throws Exception {
+        String path = "/api/v1/posts/1/comments";
+        var request = new MockHttpServletRequest("POST", path);
+        request.setServletPath(path);
+        send(filter, path, "127.0.0.1");
+        send(filter, path, "127.0.0.1");
+        var response = new MockHttpServletResponse();
         filter.doFilter(request, response, new MockFilterChain());
-        return response.getStatus();
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString())
+                .contains("\"code\":\"TOO_MANY_REQUESTS\"", "\"message\":", "\"fieldErrors\":[]");
+    }
+
+    @Test
+    void invalidLimitsFailAtStartup() {
+        assertThatThrownBy(() -> new RateLimitProperties.Limit(0, Duration.ofMinutes(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RateLimitProperties.Limit(1, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RateLimitProperties(two, two, null, two, two))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test

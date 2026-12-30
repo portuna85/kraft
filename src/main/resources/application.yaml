@@ -5,11 +5,11 @@ spring:
     # 프로필 없이 실행하면 로컬 개발 설정을 쓴다. 운영은 반드시 SPRING_PROFILES_ACTIVE=prod를 지정한다.
     default: local
   datasource:
-    url: ${KRAFT_DB_URL}
-    username: ${KRAFT_DB_USERNAME}
-    password: ${KRAFT_DB_PASSWORD}
+    url: ${KRAFT_DB_URL:}
+    username: ${KRAFT_DB_USERNAME:}
+    password: ${KRAFT_DB_PASSWORD:}
   mail:
-    host: ${KRAFT_MAIL_HOST}
+    host: ${KRAFT_MAIL_HOST:}
     port: ${KRAFT_MAIL_PORT:587}
     username: ${KRAFT_MAIL_USERNAME:}
     password: ${KRAFT_MAIL_PASSWORD:}

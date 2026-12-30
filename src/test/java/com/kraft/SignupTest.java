@@ -1,7 +1,14 @@
 package com.kraft;
 
 import com.kraft.domain.user.User;
+import com.kraft.service.AccountService;
 import com.kraft.service.EmailVerificationService;
+import com.kraft.service.EmailVerificationService.SendResult;
+import com.kraft.web.page.AccountController;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mail.MailSendException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,9 +23,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,6 +44,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SignupTest extends IntegrationTest {
 
     private final MockHttpSession session = new MockHttpSession();
+
+    @Autowired AccountService accountService;
+    @MockitoSpyBean PasswordEncoder passwords;
 
     private ResultActions api(String path, String json) throws Exception {
         return mvc.perform(post("/api/v1/signup/" + path).with(csrf()).session(session)
@@ -100,6 +118,90 @@ class SignupTest extends IntegrationTest {
             assertThat(service.verify("a@example.com", wrong)).isFalse();
         }
         assertThat(service.verify("a@example.com", code)).isFalse();
+    }
+
+    @Test
+    void failedResendKeepsTheCodeAlreadyDelivered() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        var clock = new MovingClock();
+        var service = service(sender, clock);
+        var sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        assertThat(service.send("a@example.com")).isEqualTo(SendResult.SENT);
+        verify(sender).send(sent.capture());
+        String code = codeIn(sent.getValue());
+        String wrong = code.equals("000000") ? "111111" : "000000";
+        clock.now = clock.now.plusSeconds(60);
+
+        // 발송이 끝나기 전에 오답과 재요청이 들어온 뒤 발송이 실패한다.
+        doAnswer(call -> {
+            assertThat(service.verify("a@example.com", wrong)).isFalse();
+            assertThat(service.send("a@example.com")).isEqualTo(SendResult.TOO_SOON);
+            throw new MailSendException("x");
+        }).when(sender).send(any(SimpleMailMessage.class));
+        assertThat(service.send("a@example.com")).isEqualTo(SendResult.FAILED);
+
+        assertThat(service.verify("a@example.com", code)).isTrue();
+    }
+
+    @Test
+    void firstFailureAllowsImmediateRetry() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        var service = service(sender, new MovingClock());
+        doThrow(new MailSendException("x")).doNothing().when(sender).send(any(SimpleMailMessage.class));
+        assertThat(service.send("a@example.com")).isEqualTo(SendResult.FAILED);
+        assertThat(service.send("a@example.com")).isEqualTo(SendResult.SENT);
+    }
+
+    @Test
+    void verificationIsValidForTenMinutes() throws Exception {
+        var expired = new MockHttpSession();
+        AccountController.markVerified(expired, "late@example.com", Instant.now().minus(Duration.ofMinutes(10)));
+        signup("late@example.com", "늦음", PASSWORD, expired).andExpect(status().isBadRequest());
+        var fresh = new MockHttpSession();
+        AccountController.markVerified(fresh, "ontime@example.com", Instant.now().minus(Duration.ofSeconds(590)));
+        signup("ontime@example.com", "제때", PASSWORD, fresh).andExpect(redirectedUrl("/login?registered"));
+    }
+
+    /** 사전 검사를 함께 통과한 동시 가입은 DB 유일 제약에 따라 분류한다. */
+    @Test
+    void concurrentSignupsAreClassifiedByConstraint() throws Exception {
+        assertThat(race("same@example.com", "하나", "same@example.com", "둘"))
+                .containsExactlyInAnyOrder("ok", "DuplicateEmailException");
+        assertThat(race("x@example.com", "같은이름", "y@example.com", "같은이름"))
+                .containsExactlyInAnyOrder("ok", "DuplicateNicknameException");
+    }
+
+    private List<String> race(String email1, String name1, String email2, String name2) throws Exception {
+        var barrier = new CyclicBarrier(2);
+        doAnswer(call -> {
+            barrier.await(5, TimeUnit.SECONDS);
+            return call.callRealMethod();
+        }).when(passwords).encode(any());
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var results = new ArrayList<String>();
+            for (var future : pool.invokeAll(List.of(attempt(email1, name1), attempt(email2, name2)))) {
+                results.add(future.get());
+            }
+            return results;
+        }
+    }
+
+    private Callable<String> attempt(String email, String nickname) {
+        return () -> {
+            try {
+                accountService.signUp(email, nickname, PASSWORD);
+                return "ok";
+            } catch (RuntimeException e) {
+                return e.getClass().getSimpleName();
+            }
+        };
+    }
+
+    private static EmailVerificationService service(JavaMailSender sender, Clock clock) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(sender);
+        return new EmailVerificationService(provider, "from@example.com", clock);
     }
 
     private static final class MovingClock extends Clock {

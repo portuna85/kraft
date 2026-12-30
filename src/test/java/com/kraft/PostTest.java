@@ -26,7 +26,7 @@ class PostTest extends IntegrationTest {
     @Autowired EntityManagerFactory emf;
 
     private static final String BODY = """
-            {"title":"새 제목","content":"새 본문","authorId":999999}""";
+            {"title":"새 제목","content":"새 본문","version":0,"authorId":999999}""";
 
     private Post savedPost() {
         return posts.save(new Post(admin, "원래 제목", "원래 본문"));
@@ -59,7 +59,7 @@ class PostTest extends IntegrationTest {
         Post post = posts.findById(savedPost().getId()).orElseThrow();
         String url = "/api/v1/posts/" + post.getId();
         for (var request : new org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder[]{
-                post("/api/v1/posts"), put(url), delete(url)}) {
+                post("/api/v1/posts"), put(url), delete(url + "?version=0")}) {
             mvc.perform(request.with(as(guest)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
         }
@@ -76,8 +76,8 @@ class PostTest extends IntegrationTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(new TestingAuthenticationToken("guest", null, "ROLE_GUEST"));
         assertThatThrownBy(() -> postService.create(guest.getId(), "t", "c")).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> postService.update(id, "t", "c")).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> postService.delete(id)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> postService.update(id, "t", "c", 0)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> postService.delete(id, 0)).isInstanceOf(AccessDeniedException.class);
         assertThat(posts.count()).isEqualTo(1);
     }
 
@@ -91,13 +91,27 @@ class PostTest extends IntegrationTest {
 
         mvc.perform(put("/api/v1/posts/" + post.getId()).with(as(admin)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"title":"고친 제목","content":"고친 본문"}"""))
+                                {"title":"고친 제목","content":"고친 본문","version":0}"""))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("고친 제목"));
-        mvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(admin)).with(csrf()))
+        mvc.perform(delete("/api/v1/posts/" + post.getId() + "?version=1").with(as(admin)).with(csrf()))
                 .andExpect(status().isNoContent());
-        mvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(admin)).with(csrf()))
+        mvc.perform(delete("/api/v1/posts/" + post.getId() + "?version=1").with(as(admin)).with(csrf()))
                 .andExpect(status().isNotFound());
         assertThat(posts.count()).isZero();
+    }
+
+    @Test
+    void pagesBeyondTheLastOneAreMissing() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk());
+        Long id = savedPost().getId();
+        for (String page : new String[]{"0", "-1", "1"}) {
+            mvc.perform(get("/").param("page", page)).andExpect(status().isOk());
+            mvc.perform(get("/posts/" + id).param("commentPage", page)).andExpect(status().isOk());
+        }
+        for (String page : new String[]{"2", "2147483647", "99999999999"}) {
+            mvc.perform(get("/").param("page", page)).andExpect(status().isNotFound());
+            mvc.perform(get("/posts/" + id).param("commentPage", page)).andExpect(status().isNotFound());
+        }
     }
 
     @Test

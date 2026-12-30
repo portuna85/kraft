@@ -17,23 +17,46 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.io.Serializable;
+import java.time.Duration;
+import java.time.Instant;
+
 @RequiredArgsConstructor
 @Controller
 public class AccountController {
 
-    /** 이 브라우저 세션이 인증을 마친 이메일. */
+    /** 이 브라우저 세션이 인증을 마친 이메일과 시각. */
     private static final String VERIFIED_EMAIL = "kraft.verifiedEmail";
+    private static final Duration SIGNUP_WITHIN = Duration.ofMinutes(10);
+
+    private record Verified(String email, Instant at) implements Serializable {
+
+        boolean covers(String other) {
+            return email.equals(User.normalizeEmail(other)) && Instant.now().isBefore(at.plus(SIGNUP_WITHIN));
+        }
+    }
 
     private final AccountService accountService;
 
     public static void markVerified(HttpSession session, String email) {
-        session.setAttribute(VERIFIED_EMAIL, User.normalizeEmail(email));
+        markVerified(session, email, Instant.now());
+    }
+
+    public static void markVerified(HttpSession session, String email, Instant at) {
+        session.setAttribute(VERIFIED_EMAIL, new Verified(User.normalizeEmail(email), at));
     }
 
     @GetMapping("/login")
-    String login(@RequestParam(required = false) Long postId, HttpSession session) {
+    String login(@RequestParam(required = false) Long postId,
+                 @RequestParam(required = false) Integer commentPage,
+                 @RequestParam(required = false) String error, HttpSession session) {
         if (postId != null) {
             session.setAttribute(LoginSuccessHandler.RETURN_POST_ID, postId);
+            session.setAttribute(LoginSuccessHandler.RETURN_COMMENT_PAGE, commentPage);
+        } else if (error == null) {
+            // 새로 연 일반 로그인이다. 실패 후 재시도라면 돌아갈 글을 유지한다.
+            session.removeAttribute(LoginSuccessHandler.RETURN_POST_ID);
+            session.removeAttribute(LoginSuccessHandler.RETURN_COMMENT_PAGE);
         }
         return "login";
     }
@@ -50,8 +73,9 @@ public class AccountController {
             errors.rejectValue("passwordConfirm", "mismatch", "비밀번호가 일치하지 않습니다.");
         }
         if (!errors.hasFieldErrors("email")
-                && !User.normalizeEmail(form.email()).equals(session.getAttribute(VERIFIED_EMAIL))) {
-            errors.rejectValue("email", "unverified", "이메일 인증을 해 주세요.");
+                && !(session.getAttribute(VERIFIED_EMAIL) instanceof Verified verified
+                && verified.covers(form.email()))) {
+            errors.rejectValue("email", "unverified", "이메일 인증을 해 주세요. 인증 후 10분 안에 가입해야 합니다.");
         }
         if (!errors.hasErrors()) {
             try {

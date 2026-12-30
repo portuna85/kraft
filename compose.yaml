@@ -2,7 +2,7 @@
 name: kraft-dev
 services:
   db:
-    image: mariadb:11
+    image: mariadb:11.8
     environment:
       MARIADB_DATABASE: kraft
       MARIADB_USER: kraft
@@ -12,6 +12,11 @@ services:
       - "127.0.0.1:3307:3306"
     volumes:
       - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
   mail:
     image: axllent/mailpit
     ports:

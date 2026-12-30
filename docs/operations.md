@@ -14,6 +14,8 @@ docker compose up -d --wait db mail
 - `KRAFT_DB_URL` (예: `jdbc:mariadb://<호스트>:3306/kraft`), `KRAFT_DB_USERNAME`, `KRAFT_DB_PASSWORD`
 - `SPRING_PROFILES_ACTIVE=prod`: Secure 세션 쿠키와 프록시 헤더 처리를 켠다.
 
+`prod`는 DB 주소·계정·암호가, 웹 서버는 여기에 SMTP 호스트·계정·암호·발신자가 없으면 시작하지 않는다(오류에는 빠진 키만 표시). `local`과 함께 지정해도 시작하지 않는다. 배포 스크립트에서 `prod` 선택을 확인한다.
+
 - 메일(SMTP): `KRAFT_MAIL_HOST`, `KRAFT_MAIL_PORT`(기본 587), `KRAFT_MAIL_USERNAME`, `KRAFT_MAIL_PASSWORD`, `KRAFT_MAIL_FROM`(기본 사용자명). `prod`는 STARTTLS와 인증을 요구한다.
 
 값은 저장소에 커밋하지 않는다.
@@ -24,25 +26,60 @@ docker compose up -d --wait db mail
 
 앱 앞의 리버스 프록시에서 TLS를 종료하고 HTTP는 HTTPS로 넘긴다. 프록시는 `X-Forwarded-For`, `X-Forwarded-Proto`를 **덮어써서** 전달해야 하며, 앱 포트는 외부에 열지 않는다. 그렇지 않으면 요청 제한이 우회되거나 모든 방문자가 한 주소로 묶인다.
 
+## V5(닉네임 유일 제약) 적용 전 점검
+
+회원 데이터가 있고 V5가 아직 성공하지 않은 DB에만 해당한다. 빈 DB이거나 `flyway_schema_history`에 V5 성공 기록이 있으면 건너뛴다. V5는 중복 닉네임 뒤에 계정 번호를 붙이는데, 그 결과가 다른 회원의 이름과 같으면 배포가 중단된다. DB 복제본에서 아래 읽기 전용 쿼리를 실행한다. 결과가 0행이어야 한다.
+
+```sql
+WITH ranked AS (
+    SELECT id, username, MIN(id) OVER (PARTITION BY username) AS keep_id
+    FROM users
+), projected AS (
+    SELECT id,
+           CASE WHEN id = keep_id THEN username
+                ELSE CONCAT(LEFT(username, 30 - CHAR_LENGTH(id)), id)
+           END AS next_name
+    FROM ranked
+)
+SELECT next_name, COUNT(*) AS member_count, MIN(id) AS first_id, MAX(id) AS last_id
+FROM projected
+GROUP BY next_name
+HAVING COUNT(*) > 1;
+```
+
+- **미적용**: 쓰기를 멈추고 백업한다. 기존 이름은 유지하고 중복 회원에게만 30자 이내의 미사용 이름을 준다. 변경 전후 ID 대응표를 남기고 다시 점검한 뒤, 복제본에서 V5를 먼저 통과시킨다.
+- **실패 이력 있음**: V5의 UPDATE는 이미 반영되어 있을 수 있다. 스키마 이력, 실제 인덱스, 원본 대비 이름 변경을 대조한다. 복제본에서 복구와 재적용을 검증한 뒤 운영에 반영한다. 이력만 지우거나 곧바로 다시 실행하지 않는다.
+- **적용 성공**: V5 파일과 체크섬을 바꾸지 않는다. 추가 변경은 새 버전으로 만든다.
+
+적용 후 회원 수, 회원 ID, 관리자 수, 글·댓글의 작성자 참조를 원본과 대조한다.
+
 ## 관리자 생성과 복구
 
 공개 가입을 열기 전에 실행한다. 비밀번호는 명령줄 인자로 넘기지 않는다.
 
+별도의 PowerShell 창에서 실행한다. 동작은 매번 명시한다.
+
 ```powershell
-$env:KRAFT_ADMIN_EMAIL = Read-Host '관리자 이메일'
-$secure = Read-Host '비밀번호(8자 이상)' -AsSecureString
-$env:KRAFT_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $secure).Password
-.\gradlew.bat bootRun --args='--spring.profiles.active=prod,admin'
-Remove-Item Env:KRAFT_ADMIN_PASSWORD, Env:KRAFT_ADMIN_EMAIL
+try {
+    $env:KRAFT_ADMIN_ACTION = 'create'   # 비밀번호 재설정은 'reset-password'
+    $env:KRAFT_ADMIN_EMAIL = Read-Host '관리자 이메일'
+    $secure = Read-Host '비밀번호(8자 이상)' -AsSecureString
+    $env:KRAFT_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $secure).Password
+    .\gradlew.bat bootRun --args='--spring.profiles.active=prod,admin'
+    "종료 코드: $LASTEXITCODE"
+} finally {
+    Remove-Item Env:KRAFT_ADMIN_ACTION, Env:KRAFT_ADMIN_EMAIL, Env:KRAFT_ADMIN_PASSWORD, Env:KRAFT_ADMIN_NICKNAME -ErrorAction SilentlyContinue
+}
 ```
 
-- 로컬 DB에는 `prod` 대신 `local`을 쓴다. `KRAFT_ADMIN_NICKNAME`으로 닉네임을 바꿀 수 있다(기본 `관리자`).
+- 종료 코드가 0이 아니면 실패다.
+- 로컬 DB에는 `prod` 대신 `local`을 쓴다. 생성할 때 `KRAFT_ADMIN_NICKNAME`으로 닉네임을 바꿀 수 있다(기본 `관리자`).
 - 관리자가 이미 있거나 같은 이메일의 계정이 있으면 승격하지 않고 중단한다.
-- 비밀번호 재설정: 본인 확인 후 `$env:KRAFT_ADMIN_ACTION = 'reset-password'`를 더해 실행하고, **앱을 재시작**해 기존 세션을 만료시킨다.
+- 비밀번호 재설정: 본인 확인 후 실행하고 **앱을 재시작**해 기존 세션을 만료시킨다. 이전 화면이 로그아웃되고 새 비밀번호로 로그인되는지 확인한다.
 
 ## 회원 가입
 
-이메일 인증번호(5분 유효, 5회 시도, 60초 뒤 재발송), 닉네임 중복 확인, 비밀번호 재입력을 거친다. 로컬에서는 메일이 밖으로 나가지 않으며 <http://localhost:8025>(Mailpit)에서 확인한다. 인증번호는 메모리에만 있어 재시작하면 다시 받아야 한다.
+이메일 인증번호(5분 유효, 5회 시도, 60초 뒤 재발송), 닉네임 중복 확인, 비밀번호 재입력을 거친다. 이메일 인증 후 10분 안에 가입해야 한다. 로컬에서는 메일이 밖으로 나가지 않으며 <http://localhost:8025>(Mailpit)에서 확인한다. 인증번호는 메모리에만 있어 재시작하면 다시 받아야 한다.
 
 ## 로그
 
@@ -64,6 +101,10 @@ Get-Content logs\kraft-error.log -Encoding UTF8 -Tail 50 -Wait
 
 access·security 파일에는 IP(개인정보)가 있으므로 접근을 제한한다.
 
+## 데이터 보존
+
+댓글 삭제는 화면에서 가릴 뿐이다. 원문과 작성자 참조는 글이 삭제될 때까지 DB에 남고, 백업에도 남는다. 자동 정리는 없다. 보존 기간과 원문 정리 방식은 아직 정하지 않았다.
+
 ## 백업과 복원
 
 ```bash
@@ -83,7 +124,8 @@ mariadb --default-character-set=utf8mb4 -u <user> -p kraft_restore < kraft.sql
 
 ## 배포 전후 점검
 
-- 배포 전: 백업과 복원 확인, 비밀값·테스트 계정·개발 콘솔 노출 점검.
+- 배포 전: 백업과 복원 확인, 비밀값·테스트 계정·개발 콘솔 노출 점검. 복원 대상에서는 사용자·관리자·글·댓글·삭제 표시 수, 작성자 참조, 한글·이모지 본문을 대조하고 백업 시각과 소요 시간을 남긴다.
+- V6은 글·댓글에 `version` 열을 더한다. 이전 빌드는 이 열을 쓰지 않아도 동작하지만(기본값 0), 되돌리면 편집 충돌 검사가 사라진다.
 - 이전에 소셜 로그인 키를 배포 환경에 넣은 적이 있다면 사용처를 확인하고 제공자 콘솔에서 폐기한다.
 - 배포 직후: 방문자 조회 → 회원 댓글 등록 → 회원 글 작성 거부 → 관리자 글 작성·삭제.
 - 로그의 `요청 제한 차단`, 로그인 실패 급증, 5xx, DB 오류를 지켜본다.
@@ -91,5 +133,5 @@ mariadb --default-character-set=utf8mb4 -u <user> -p kraft_restore < kraft.sql
 
 ## 알려진 제한
 
-- 요청 제한은 메모리에만 있다(서버 1대 기준, 재시작 시 초기화).
+- 요청 제한은 메모리에만 있다(서버 1대 기준, 재시작 시 초기화). 주소 10만 개가 차면 새 주소를 429로 거절하고, 인증번호는 1만 건이 차면 새 발송을 거절한다.
 - 세션도 메모리에 있어 재시작하면 모두 로그아웃된다.

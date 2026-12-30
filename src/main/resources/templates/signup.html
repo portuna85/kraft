@@ -5,25 +5,26 @@
 <header th:replace="~{fragments/layout :: header}"></header>
 <main>
     <h1>회원가입</h1>
+    <p class="error script-notice">스크립트를 불러오지 못하면 이메일 인증을 할 수 없어 가입할 수 없습니다. 잠시 뒤에도 이 안내가 보이면 새로고침해 주세요.</p>
     <form id="signup-form" th:action="@{/signup}" th:object="${form}" method="post"
           th:attr="data-api=@{/api/v1/signup}">
         <label for="email">이메일</label>
         <input id="email" type="email" th:field="*{email}" autocomplete="username" required>
         <p class="error" th:errors="*{email}"></p>
-        <button type="button" id="send-code">인증번호 받기</button>
+        <button type="button" id="send-code" disabled>인증번호 받기</button>
         <label for="code">인증번호 (6자리)</label>
         <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
-        <button type="button" id="verify-code">확인</button>
+        <button type="button" id="verify-code" disabled>확인</button>
         <p id="email-status" class="muted" role="status"></p>
 
         <label for="nickname">닉네임</label>
-        <input id="nickname" th:field="*{nickname}" required>
+        <input id="nickname" th:field="*{nickname}" required data-max-chars="30">
         <p class="error" th:errors="*{nickname}"></p>
-        <button type="button" id="check-nickname">중복 확인</button>
+        <button type="button" id="check-nickname" disabled>중복 확인</button>
         <p id="nickname-status" class="muted" role="status"></p>
 
         <label for="password">비밀번호 (8자 이상)</label>
-        <input id="password" name="password" type="password" autocomplete="new-password" required>
+        <input id="password" name="password" type="password" autocomplete="new-password" required data-max-bytes="72">
         <p class="error" th:errors="*{password}"></p>
         <label for="passwordConfirm">비밀번호 확인</label>
         <input id="passwordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" required>

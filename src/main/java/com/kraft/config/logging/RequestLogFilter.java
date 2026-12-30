@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.UUID;
 
 import static com.kraft.config.logging.SecurityLog.clean;
@@ -37,10 +38,23 @@ public class RequestLogFilter extends OncePerRequestFilter {
                 || path.equals("/favicon.ico");
     }
 
+    /** 예외 메시지에는 입력값이 섞일 수 있어 종류와 위치만 남긴다. */
+    static String traceWithoutMessages(Throwable thrown) {
+        var out = new StringBuilder();
+        var seen = new HashSet<Throwable>();
+        for (Throwable cause = thrown; cause != null && seen.add(cause); cause = cause.getCause()) {
+            out.append(cause == thrown ? "" : "Caused by: ").append(cause.getClass().getName()).append('\n');
+            for (StackTraceElement frame : cause.getStackTrace()) {
+                out.append("\tat ").append(frame).append('\n');
+            }
+        }
+        return out.toString();
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String requestId = UUID.randomUUID().toString().substring(0, 8);
+        String requestId = UUID.randomUUID().toString();
         MDC.put(REQUEST_ID, requestId);
         MDC.put(IP, request.getRemoteAddr());
         response.setHeader("X-Request-Id", requestId);
@@ -50,8 +64,8 @@ public class RequestLogFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             failed = false;
         } catch (IOException | ServletException | RuntimeException e) {
-            log.error("처리되지 않은 예외 method={} path={}", clean(request.getMethod()),
-                    clean(request.getRequestURI()), e);
+            log.error("처리되지 않은 예외 method={} path={}\n{}", clean(request.getMethod()),
+                    clean(request.getRequestURI()), traceWithoutMessages(e));
             throw e;
         } finally {
             if (failed || !isStatic(request)) {

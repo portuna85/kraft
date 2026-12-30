@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,12 +37,12 @@ public class PostApiController {
 
     @PutMapping("/{id}")
     PostResponseDto update(@PathVariable Long id, @Valid @RequestBody PostUpdateRequestDto request) {
-        return postService.update(id, request.title(), request.content());
+        return postService.update(id, request.title(), request.content(), request.version());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable Long id) {
-        postService.delete(id);
+    void delete(@PathVariable Long id, @RequestParam long version) {
+        postService.delete(id, version);
     }
 }

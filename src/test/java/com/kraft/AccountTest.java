@@ -1,8 +1,11 @@
 package com.kraft;
 
+import com.kraft.admin.AdminCommand;
 import com.kraft.domain.user.Role;
 import com.kraft.service.AccountService;
 import com.kraft.web.page.AccountController;
+import jakarta.validation.Validator;
+import org.springframework.mock.env.MockEnvironment;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
@@ -20,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AccountTest extends IntegrationTest {
 
     @Autowired AccountService accountService;
+    @Autowired Validator validator;
 
     private int signups;
 
@@ -79,6 +83,46 @@ class AccountTest extends IntegrationTest {
         mvc.perform(post("/logout").with(csrf()).session(session)).andExpect(redirectedUrl("/"));
         assertThat(session.isInvalid()).isTrue();
         mvc.perform(get("/admin/posts/new")).andExpect(status().is3xxRedirection());
+    }
+
+    @Test
+    void passwordResetNeedsNoNicknameAndChangesNothingElse() {
+        run("reset-password", "admin@example.com", "new-password-1");
+        assertThat(encoder.matches("new-password-1",
+                users.findById(admin.getId()).orElseThrow().getPasswordHash())).isTrue();
+
+        for (String[] bad : new String[][]{
+                {"reset-password", "guest@example.com"}, {"reset-password", "nobody@example.com"},
+                {"create", "another@example.com"}, {"delete", "admin@example.com"}}) {
+            assertThatThrownBy(() -> run(bad[0], bad[1], "new-password-2"))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(users.count()).isEqualTo(2);
+        assertThat(encoder.matches(PASSWORD, users.findById(guest.getId()).orElseThrow().getPasswordHash())).isTrue();
+    }
+
+    private void run(String action, String email, String password) {
+        var environment = new MockEnvironment().withProperty("KRAFT_ADMIN_ACTION", action)
+                .withProperty("KRAFT_ADMIN_EMAIL", email).withProperty("KRAFT_ADMIN_PASSWORD", password)
+                .withProperty("KRAFT_ADMIN_NICKNAME", action.equals("create") ? "관리2" : "가".repeat(99));
+        new AdminCommand(accountService, validator, environment).run(null);
+    }
+
+    @Test
+    void plainLoginForgetsThePostButRetryKeepsIt() throws Exception {
+        var session = new MockHttpSession();
+        mvc.perform(get("/login").param("postId", "7").param("commentPage", "3").session(session));
+        mvc.perform(get("/login").param("error", "").session(session));
+        mvc.perform(post("/login").with(csrf()).session(session)
+                        .param("email", "guest@example.com").param("password", PASSWORD))
+                .andExpect(redirectedUrl("/posts/7?commentPage=3"));
+
+        var other = new MockHttpSession();
+        mvc.perform(get("/login").param("postId", "7").session(other));
+        mvc.perform(get("/login").session(other));
+        mvc.perform(post("/login").with(csrf()).session(other)
+                        .param("email", "guest@example.com").param("password", PASSWORD))
+                .andExpect(redirectedUrl("/"));
     }
 
     @Test

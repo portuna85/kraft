@@ -8,11 +8,10 @@ import com.kraft.domain.comment.CommentView;
 import com.kraft.domain.post.Post;
 import com.kraft.domain.post.PostRepository;
 import com.kraft.domain.user.UserRepository;
+import com.kraft.web.error.EditConflictException;
 import com.kraft.web.error.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -31,13 +30,10 @@ public class CommentService {
     private final PostRepository postRepository;
     private final UserRepository userRepository;
 
-    public Page<CommentView> list(Long postId, int page) {
-        return commentRepository.findViews(postId, PageRequest.of(page - 1, PAGE_SIZE));
-    }
-
-    /** 화면에 표시하는 댓글 수. 삭제 표시만 남은 댓글은 세지 않는다. */
-    public long count(Long postId) {
-        return commentRepository.countByPostIdAndDeletedAtIsNull(postId);
+    /** 댓글이 놓인 페이지. 삭제 표시 행도 자리를 차지한다. 등록 커밋 뒤에 호출한다. */
+    public int pageOf(Long postId, Long commentId) {
+        long position = commentRepository.countByPostIdAndIdLessThanEqual(postId, commentId);
+        return (int) Math.max(1, (position + PAGE_SIZE - 1) / PAGE_SIZE);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -50,19 +46,23 @@ public class CommentService {
         return view(comment);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("hasAnyRole('ADMIN', 'GUEST')")
-    public CommentView update(Long postId, Long commentId, AccountPrincipal actor, String content) {
+    public CommentView update(Long postId, Long commentId, AccountPrincipal actor, String content, long version) {
         Comment comment = findManageable(postId, commentId, actor);
+        requireVersion(comment, version);
         comment.edit(content);
+        commentRepository.flush(); // 응답에 갱신된 버전을 담는다.
         CommitLog.afterCommit(() -> log.info("댓글 수정 post={} comment={}", postId, commentId));
         return view(comment);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("hasAnyRole('ADMIN', 'GUEST')")
-    public void delete(Long postId, Long commentId, AccountPrincipal actor) {
-        findManageable(postId, commentId, actor).markDeleted();
+    public void delete(Long postId, Long commentId, AccountPrincipal actor, long version) {
+        Comment comment = findManageable(postId, commentId, actor);
+        requireVersion(comment, version);
+        comment.markDeleted();
         CommitLog.afterCommit(() -> log.info("댓글 삭제 post={} comment={}", postId, commentId));
     }
 
@@ -79,10 +79,16 @@ public class CommentService {
         return comment;
     }
 
+    private static void requireVersion(Comment comment, long version) {
+        if (comment.getVersion() != version) {
+            throw new EditConflictException();
+        }
+    }
+
     private static CommentView view(Comment comment) {
         var author = comment.getAuthor();
         return new CommentView(comment.getId(), author.getId(), author.getUsername(), comment.getContent(),
-                comment.getCreatedAt(), comment.getDeletedAt());
+                comment.getCreatedAt(), comment.getDeletedAt(), comment.getVersion());
     }
 
     private static NotFoundException notFound() {

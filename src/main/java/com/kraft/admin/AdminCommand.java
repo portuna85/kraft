@@ -28,19 +28,30 @@ public class AdminCommand implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         String action = environment.getProperty("KRAFT_ADMIN_ACTION", "create");
-        SignupForm form = new SignupForm(required("KRAFT_ADMIN_EMAIL"),
-                environment.getProperty("KRAFT_ADMIN_NICKNAME", "관리자"), required("KRAFT_ADMIN_PASSWORD"), null);
-        var violations = validator.validate(form);
-        if (!violations.isEmpty()) {
-            throw new IllegalStateException("입력 오류: " + violations.stream()
-                    .map(v -> v.getPropertyPath() + " " + v.getMessage()).toList());
-        }
         switch (action) {
-            case "create" -> accountService.createAdmin(form.email(), form.nickname(), form.password());
-            case "reset-password" -> accountService.resetAdminPassword(form.email(), form.password());
+            case "create" -> {
+                String email = valid("email", required("KRAFT_ADMIN_EMAIL").strip());
+                String nickname = valid("nickname",
+                        environment.getProperty("KRAFT_ADMIN_NICKNAME", "관리자").strip());
+                accountService.createAdmin(email, nickname, valid("password", required("KRAFT_ADMIN_PASSWORD")));
+            }
+            // 재설정에는 닉네임이 필요 없다.
+            case "reset-password" -> accountService.resetAdminPassword(
+                    valid("email", required("KRAFT_ADMIN_EMAIL").strip()),
+                    valid("password", required("KRAFT_ADMIN_PASSWORD")));
             default -> throw new IllegalStateException("KRAFT_ADMIN_ACTION은 create 또는 reset-password입니다.");
         }
         log.info("관리자 명령 완료 action={}", action);
+    }
+
+    /** 가입 화면과 같은 규칙을 필드별로 적용한다. */
+    private String valid(String field, String value) {
+        var violations = validator.validateValue(SignupForm.class, field, value);
+        if (!violations.isEmpty()) {
+            throw new IllegalStateException("입력 오류: " + field + " "
+                    + violations.stream().map(violation -> violation.getMessage()).toList());
+        }
+        return value;
     }
 
     private String required(String name) {

@@ -68,7 +68,7 @@ class LoggingTest extends IntegrationTest {
     @Test
     void accessLogCarriesRequestAndUserIdButNoQueryString() throws Exception {
         try (var access = new LogCapture("kraft.access")) {
-            mvc.perform(delete("/api/v1/posts/999?secret=1").with(as(admin)).with(csrf()))
+            mvc.perform(delete("/api/v1/posts/999?secret=1&version=0").with(as(admin)).with(csrf()))
                     .andExpect(header().exists("X-Request-Id"));
 
             assertThat(access.events()).singleElement().satisfies(event -> {

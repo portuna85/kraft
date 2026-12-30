@@ -6,7 +6,7 @@ header, nav, .actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items
 header { justify-content: space-between; border-bottom: 1px solid var(--line); padding: .75rem 0; }
 header form { display: inline; margin: 0; }
 .brand { font-weight: 700; text-decoration: none; }
-h1, a, .text { overflow-wrap: anywhere; }
+h1, a, .text, .muted, header span { overflow-wrap: anywhere; min-width: 0; }
 .text { white-space: pre-wrap; }
 .muted { opacity: .7; font-size: .9rem; }
 .list { list-style: none; padding: 0; }

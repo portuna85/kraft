@@ -60,21 +60,22 @@ class CommentTest extends IntegrationTest {
         Post otherPost = posts.save(new Post(admin, "다른 글", "본문"));
         String base = "/api/v1/posts/" + post.getId() + "/comments/";
 
-        mvc.perform(edit(base + others.getId(), "가로채기").with(as(guest)).with(csrf()))
+        mvc.perform(edit(base + others.getId(), "가로채기", 0).with(as(guest)).with(csrf()))
                 .andExpect(status().isForbidden());
-        mvc.perform(delete(base + others.getId()).with(as(guest)).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(delete("/api/v1/posts/" + otherPost.getId() + "/comments/" + own.getId())
+        mvc.perform(delete(base + others.getId() + "?version=0").with(as(guest)).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/posts/" + otherPost.getId() + "/comments/" + own.getId() + "?version=0")
                 .with(as(admin)).with(csrf())).andExpect(status().isNotFound());
 
-        mvc.perform(edit(base + own.getId(), "고친 댓글").with(as(guest)).with(csrf()))
+        mvc.perform(edit(base + own.getId(), "고친 댓글", 0).with(as(guest)).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("고친 댓글"));
-        mvc.perform(edit(base + own.getId(), "  ").with(as(guest)).with(csrf())).andExpect(status().isBadRequest());
-        mvc.perform(edit(base + own.getId(), "관리자 수정").with(as(admin)).with(csrf())).andExpect(status().isOk());
+        mvc.perform(edit(base + own.getId(), "  ", 1).with(as(guest)).with(csrf())).andExpect(status().isBadRequest());
+        mvc.perform(edit(base + own.getId(), "관리자 수정", 1).with(as(admin)).with(csrf())).andExpect(status().isOk());
 
-        mvc.perform(delete(base + own.getId()).with(as(guest)).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(delete(base + others.getId()).with(as(admin)).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(edit(base + own.getId(), "되살리기").with(as(guest)).with(csrf())).andExpect(status().isNotFound());
-        mvc.perform(delete(base + own.getId()).with(as(admin)).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete(base + own.getId() + "?version=2").with(as(guest)).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete(base + others.getId() + "?version=0").with(as(admin)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(edit(base + own.getId(), "되살리기", 3).with(as(guest)).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete(base + own.getId() + "?version=3").with(as(admin)).with(csrf())).andExpect(status().isNotFound());
 
         assertThat(comments.count()).isEqualTo(2);
         mvc.perform(get("/posts/" + post.getId()).with(as(admin)))
@@ -96,15 +97,16 @@ class CommentTest extends IntegrationTest {
                 .andExpect(content().string(containsString(url)));
     }
 
-    private MockHttpServletRequestBuilder edit(String url, String content) {
-        return put(url).contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"" + content + "\"}");
+    private MockHttpServletRequestBuilder edit(String url, String content, long version) {
+        return put(url).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"content\":\"" + content + "\",\"version\":" + version + "}");
     }
 
     @Test
     void c03_missingAndDeletedPosts() throws Exception {
         mvc.perform(comment(999999L, "x").with(csrf()).with(as(guest))).andExpect(status().isNotFound());
         comments.save(new Comment(post, guest, "함께 삭제"));
-        mvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(admin)).with(csrf()))
+        mvc.perform(delete("/api/v1/posts/" + post.getId() + "?version=0").with(as(admin)).with(csrf()))
                 .andExpect(status().isNoContent());
         assertThat(comments.count()).isZero();
     }
@@ -128,7 +130,7 @@ class CommentTest extends IntegrationTest {
                 Future<?> remove = pool.submit(() -> {
                     asRole("ROLE_ADMIN");
                     start.await();
-                    postService.delete(id);
+                    postService.delete(id, 0);
                     return null;
                 });
                 start.countDown();

@@ -43,5 +43,9 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
     // 테스트 로그는 build 아래에 남긴다.
-    environment 'KRAFT_LOG_DIR', layout.buildDirectory.dir('test-logs').get().asFile.absolutePath
+    def logDir = layout.buildDirectory.dir('test-logs').get().asFile
+    environment 'KRAFT_LOG_DIR', logDir.absolutePath
+    // 이전 실행의 로그가 검사에 섞이지 않게 비운다.
+    def files = objects.fileTree().from(logDir)
+    doFirst { files.each { it.delete() } }
 }

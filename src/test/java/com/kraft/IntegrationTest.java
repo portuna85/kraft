@@ -37,7 +37,7 @@ abstract class IntegrationTest {
 
     // 테스트 클래스 전체가 컨테이너 하나를 공유한다. 종료는 Testcontainers가 처리한다.
     @ServiceConnection
-    static final MariaDBContainer DB = new MariaDBContainer("mariadb:11");
+    static final MariaDBContainer DB = new MariaDBContainer("mariadb:11.8");
 
     static {
         DB.start();

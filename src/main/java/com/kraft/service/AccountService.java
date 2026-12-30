@@ -40,9 +40,17 @@ public class AccountService {
             User user = userRepository.saveAndFlush(User.guest(email, nickname, passwordEncoder.encode(rawPassword)));
             SecurityLog.signedUp(user.getId());
         } catch (DataIntegrityViolationException e) {
-            SecurityLog.signUpRejected("DB 제약 위반");
-            // 동시 가입은 DB 유일 제약이 막는다.
-            throw nicknameTaken(nickname) ? new DuplicateNicknameException() : new DuplicateEmailException();
+            // 동시 가입은 DB 유일 제약이 막는다. 그 밖의 제약 위반은 내부 오류로 남긴다.
+            String cause = String.valueOf(e.getMostSpecificCause().getMessage());
+            if (cause.endsWith("for key 'uk_users_email'")) {
+                SecurityLog.signUpRejected("중복 이메일");
+                throw new DuplicateEmailException();
+            }
+            if (cause.endsWith("for key 'uk_users_username'")) {
+                SecurityLog.signUpRejected("중복 닉네임");
+                throw new DuplicateNicknameException();
+            }
+            throw e;
         }
     }
 
