@@ -26,6 +26,55 @@ docker compose up -d --wait db mail
 
 앱 앞의 리버스 프록시에서 TLS를 종료하고 HTTP는 HTTPS로 넘긴다. 프록시는 `X-Forwarded-For`, `X-Forwarded-Proto`를 **덮어써서** 전달해야 하며, 앱 포트는 외부에 열지 않는다. 그렇지 않으면 요청 제한이 우회되거나 모든 방문자가 한 주소로 묶인다.
 
+## 배포 (리눅스 서버 1대, Docker Compose)
+
+`compose.prod.yaml`은 Caddy(HTTPS), 앱, MariaDB 11.8을 실행한다. 요청 제한·세션·인증번호가 메모리에 있으므로 앱은 1개만 띄운다. 메일은 외부 SMTP(STARTTLS, 보통 587 포트)를 쓴다.
+
+준비: 도메인의 A/AAAA 레코드를 서버로 연결하고, 방화벽에서 80·443(과 SSH)만 연다.
+
+```bash
+git clone https://github.com/portuna85/kraft.git && cd kraft
+cp deploy/prod.env.example prod.env && chmod 600 prod.env   # 값을 채운다
+docker compose --env-file prod.env -f compose.prod.yaml up -d --build --wait
+```
+
+관리자 생성은 앱을 띄운 뒤 실행한다. 비밀번호는 셸 기록에 남지 않게 입력받는다. 재설정은 `KRAFT_ADMIN_ACTION=reset-password`로 하고, 끝나면 앱을 `restart app` 한다.
+
+```bash
+read -rp '관리자 이메일: ' KRAFT_ADMIN_EMAIL
+read -rsp '비밀번호(8자 이상): ' KRAFT_ADMIN_PASSWORD; echo
+export KRAFT_ADMIN_EMAIL KRAFT_ADMIN_PASSWORD
+docker compose --env-file prod.env -f compose.prod.yaml run --rm --no-deps \
+  -e SPRING_PROFILES_ACTIVE=prod,admin -e KRAFT_ADMIN_ACTION=create \
+  -e KRAFT_ADMIN_EMAIL -e KRAFT_ADMIN_PASSWORD app
+echo "종료 코드: $?"
+unset KRAFT_ADMIN_EMAIL KRAFT_ADMIN_PASSWORD
+```
+
+- 업데이트: `git pull` 후 위의 `up -d --build --wait`를 다시 실행한다. 실행 전에 백업한다. 재시작하면 모두 로그아웃된다.
+- 로그: 앱 로그 파일은 `logs` 볼륨에 있다. `docker compose --env-file prod.env -f compose.prod.yaml exec app tail -n 50 /app/logs/kraft-error.log`
+- `down -v`는 DB와 인증서 볼륨까지 지운다. 운영에서는 쓰지 않는다.
+- 첫 배포 후 `kraft-access.log`의 `ip=`가 실제 방문자 주소인지 확인한다. 모두 `172.x`이면 요청 제한이 방문자 전체에 함께 걸린다.
+
+### 매일 백업
+
+`sh deploy/backup.sh`는 `backups/`에 압축 덤프를 만들고 14일이 지난 것을 지운다. cron 예시(경로는 실제 위치로 바꾼다):
+
+```
+30 4 * * * cd /srv/kraft && sh deploy/backup.sh >> backups/backup.log 2>&1
+```
+
+처음 한 번은 `mkdir -m 700 backups`를 해 둔다. **덤프를 서버 밖에도 복사한다.** 복사 수단은 아직 정하지 않았다. `prod.env`도 따로 안전한 곳에 보관한다.
+
+### 로컬 리허설
+
+`prod.env`에 `KRAFT_DOMAIN=localhost`, `KRAFT_MAIL_HOST=mail`, `KRAFT_MAIL_PORT=1025`와 임의의 값을 넣고 실행한다. 80·443 포트가 비어 있어야 한다. 메일은 <http://localhost:8026>에서 확인한다. 인증서는 Caddy 자체 서명이라 브라우저가 경고한다.
+
+```bash
+docker compose -p kraft-rehearsal --env-file prod.env -f compose.prod.yaml -f deploy/compose.rehearsal.yaml up -d --build --wait
+docker compose -p kraft-rehearsal --env-file prod.env -f compose.prod.yaml -f deploy/compose.rehearsal.yaml down -v
+```
+
 ## V5(닉네임 유일 제약) 적용 전 점검
 
 회원 데이터가 있고 V5가 아직 성공하지 않은 DB에만 해당한다. 빈 DB이거나 `flyway_schema_history`에 V5 성공 기록이 있으면 건너뛴다. V5는 중복 닉네임 뒤에 계정 번호를 붙이는데, 그 결과가 다른 회원의 이름과 같으면 배포가 중단된다. DB 복제본에서 아래 읽기 전용 쿼리를 실행한다. 결과가 0행이어야 한다.
@@ -119,6 +168,7 @@ mariadb --default-character-set=utf8mb4 -u <user> -p kraft_restore < kraft.sql
 | 일자 | 원본 → 복원 대상 | 사용자 | 글 | 댓글 | 관리자 | 결과 |
 |---|---|---|---|---|---|---|
 | 2026-12-30 | 로컬 개발 DB → 일회용 컨테이너의 `kraft_restore` | 2 → 2 | 1 → 1 | 2 → 2 | 1 → 1 | 일치 (`CHECKSUM TABLE`도 일치) |
+| 2027-01-01 | 배포 리허설 DB(`deploy/backup.sh` 덤프) → 일회용 컨테이너 | 2 → 2 | 1 → 1 | 1 → 1 | 1 → 1 | 일치 (`CHECKSUM TABLE`, 한글·이모지 본문 확인) |
 
 운영 DB로는 아직 훈련하지 않았다. 첫 배포 전에 다시 수행한다.
 

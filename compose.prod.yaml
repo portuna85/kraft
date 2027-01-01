@@ -1,0 +1,76 @@
+# 운영 구성(서버 1대). 사용법은 docs/operations.md의 "배포"를 본다.
+name: kraft-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      KRAFT_DOMAIN: ${KRAFT_DOMAIN:?}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+
+  app:
+    build: .
+    image: kraft-app
+    restart: unless-stopped
+    # 포트를 밖에 열지 않는다. caddy만 내부 네트워크로 접속한다.
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      KRAFT_DB_URL: jdbc:mariadb://db:3306/kraft
+      KRAFT_DB_USERNAME: kraft
+      KRAFT_DB_PASSWORD: ${KRAFT_DB_PASSWORD:?}
+      KRAFT_MAIL_HOST: ${KRAFT_MAIL_HOST:?}
+      KRAFT_MAIL_PORT: ${KRAFT_MAIL_PORT:-587}
+      KRAFT_MAIL_USERNAME: ${KRAFT_MAIL_USERNAME:?}
+      KRAFT_MAIL_PASSWORD: ${KRAFT_MAIL_PASSWORD:?}
+      KRAFT_MAIL_FROM: ${KRAFT_MAIL_FROM:?}
+    volumes:
+      - logs:/app/logs
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: kraft
+      MARIADB_USER: kraft
+      MARIADB_PASSWORD: ${KRAFT_DB_PASSWORD:?}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+
+volumes:
+  db-data:
+  logs:
+  caddy-data:
+  caddy-config:

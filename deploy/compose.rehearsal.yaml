@@ -1,0 +1,15 @@
+# 로컬 리허설 전용 덮어쓰기. 운영에 사용하지 않는다.
+# 운영 프로필이 요구하는 STARTTLS와 인증을 자체 서명 인증서의 Mailpit으로 흉내 낸다.
+services:
+  app:
+    environment:
+      SPRING_APPLICATION_JSON: '{"spring.mail.properties.mail.smtp.ssl.trust":"mail"}'
+  mail:
+    image: axllent/mailpit
+    environment:
+      MP_SMTP_TLS_CERT: sans:mail
+      MP_SMTP_TLS_KEY: sans:mail
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+    ports:
+      - "127.0.0.1:8026:8025"
