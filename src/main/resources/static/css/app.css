@@ -12,6 +12,7 @@ h1, a, .text, .muted, header span { overflow-wrap: anywhere; min-width: 0; }
 .list { list-style: none; padding: 0; }
 .list li { border-bottom: 1px solid var(--line); padding: .75rem 0; }
 .list li > .muted { display: block; }
+.list li.reply { margin-left: 1.5rem; }
 form { display: grid; gap: .5rem; margin-top: 1rem; }
 input, textarea, button { font: inherit; padding: .5rem; }
 input, textarea { width: 100%; }

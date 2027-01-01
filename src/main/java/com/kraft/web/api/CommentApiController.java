@@ -33,8 +33,9 @@ public class CommentApiController {
     @ResponseStatus(HttpStatus.CREATED)
     CommentResponseDto add(@PathVariable Long postId, @AuthenticationPrincipal AccountPrincipal principal,
                            @Valid @RequestBody CommentSaveRequestDto request) {
-        CommentView view = commentService.add(postId, principal.getId(), request.content());
-        return response(view, commentService.pageOf(postId, view.id()));
+        CommentView view = commentService.add(postId, principal.getId(), request.content(),
+                request.parentId());
+        return response(view, commentService.pageOf(postId, view));
     }
 
     @PutMapping("/{commentId}")

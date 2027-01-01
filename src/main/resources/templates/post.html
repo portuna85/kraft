@@ -22,19 +22,24 @@
         <h2 id="comments-title" th:text="${'댓글 ' + commentCount}"></h2>
         <p id="no-comments" th:if="${comments.totalElements == 0}">아직 댓글이 없습니다.</p>
         <ul class="list" id="comments">
-            <li th:each="comment : ${comments.content}" th:id="${'comment-' + comment.id}">
-                <p class="muted" th:if="${comment.deleted()}">삭제된 댓글입니다.</p>
+            <li th:each="comment : ${comments.content}" th:id="${'comment-' + comment.id}"
+                th:classappend="${comment.reply()} ? 'reply'">
+                <p class="muted" th:if="${comment.deleted()}"
+                   th:text="${(comment.reply() ? '↳ ' : '') + '삭제된 댓글입니다.'}"></p>
                 <th:block th:unless="${comment.deleted()}">
-                    <span class="muted" th:text="${comment.authorName + ' · ' + @kst.format(comment.createdAt)}"></span>
+                    <span class="muted" th:text="${(comment.reply() ? '↳ 답글 · ' : '') + comment.authorName + ' · ' + @kst.format(comment.createdAt)}"></span>
                     <div class="text" th:text="${comment.content}"></div>
-                    <th:block th:if="${isAdmin or (me != null and me.id == comment.authorId)}">
-                        <div class="actions">
-                            <button type="button" class="link" data-edit>수정</button>
-                            <button type="button" class="link danger" data-delete
-                                    th:attr="data-url=@{/api/v1/posts/{p}/comments/{c}(p=${post.id},c=${comment.id},version=${comment.version})},
-                                    data-confirm='이 댓글을 삭제할까요?'">삭제</button>
+                    <th:block th:if="${me != null}" th:with="manageable=${isAdmin or me.id == comment.authorId}">
+                        <div class="actions" th:if="${manageable or !comment.reply()}">
+                            <button type="button" class="link" data-reply th:unless="${comment.reply()}">답글</button>
+                            <th:block th:if="${manageable}">
+                                <button type="button" class="link" data-edit>수정</button>
+                                <button type="button" class="link danger" data-delete
+                                        th:attr="data-url=@{/api/v1/posts/{p}/comments/{c}(p=${post.id},c=${comment.id},version=${comment.version})},
+                                        data-confirm='이 댓글을 삭제할까요?'">삭제</button>
+                            </th:block>
                         </div>
-                        <form class="comment-edit" method="post" hidden
+                        <form class="comment-edit" method="post" hidden th:if="${manageable}"
                               th:attr="data-url=@{/api/v1/posts/{p}/comments/{c}(p=${post.id},c=${comment.id})},
                               data-version=${comment.version}">
                             <textarea name="content" rows="4" required aria-label="댓글 수정" data-max-chars="1000"
@@ -42,6 +47,16 @@
                             <p class="error" role="alert"></p>
                             <div class="actions">
                                 <button type="submit" disabled>저장</button>
+                                <button type="reset">취소</button>
+                            </div>
+                        </form>
+                        <form class="comment-reply" method="post" hidden th:unless="${comment.reply()}"
+                              th:attr="data-url=@{/api/v1/posts/{id}/comments(id=${post.id})},
+                              data-page=@{/posts/{id}(id=${post.id})},data-parent=${comment.id}">
+                            <textarea name="content" rows="3" required aria-label="답글 내용" data-max-chars="1000"></textarea>
+                            <p class="error" role="alert"></p>
+                            <div class="actions">
+                                <button type="submit" disabled>답글 등록</button>
                                 <button type="reset">취소</button>
                             </div>
                         </form>

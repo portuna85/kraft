@@ -42,6 +42,11 @@ public class Comment extends BaseEntity {
     @JoinColumn(name = "author_id", nullable = false, updatable = false)
     private User author;
 
+    /** 답글이 달린 일반 댓글. 일반 댓글이면 null이다. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id", updatable = false)
+    private Comment parent;
+
     @Column(nullable = false, length = 1000)
     private String content;
 
@@ -51,6 +56,16 @@ public class Comment extends BaseEntity {
         this.post = post;
         this.author = author;
         this.content = content;
+    }
+
+    public static Comment reply(Comment parent, User author, String content) {
+        Comment reply = new Comment(parent.post, author, content);
+        reply.parent = parent;
+        return reply;
+    }
+
+    public boolean isReply() {
+        return parent != null;
     }
 
     public void edit(String content) {

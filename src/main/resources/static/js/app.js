@@ -149,12 +149,32 @@
         });
     }
 
+    document.querySelectorAll('.comment-reply').forEach(form => {
+        const open = form.closest('li').querySelector('[data-reply]');
+        open.addEventListener('click', () => {
+            form.hidden = false;
+            form.elements.content.focus();
+        });
+        form.addEventListener('reset', () => {
+            form.hidden = true;
+            open.focus();
+        });
+        onSubmit(form, async () => {
+            const result = await send('POST', form.dataset.url,
+                {content: form.elements.content.value, parentId: Number(form.dataset.parent)});
+            form.reset();
+            moveTo(`${form.dataset.page}?commentPage=${result.page}#comment-${result.id}`);
+        });
+    });
+
     document.querySelectorAll('.comment-edit').forEach(form => {
         const item = form.closest('li');
         const toggle = editing => {
             form.hidden = !editing;
             item.querySelector(':scope > .text').hidden = editing;
             item.querySelector(':scope > .actions').hidden = editing;
+            const reply = item.querySelector(':scope > .comment-reply');
+            if (editing && reply) reply.hidden = true;
         };
         item.querySelector('[data-edit]').addEventListener('click', () => {
             toggle(true);

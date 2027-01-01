@@ -20,6 +20,7 @@ import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -121,7 +122,7 @@ class CommentTest extends IntegrationTest {
                     asRole("ROLE_GUEST");
                     start.await();
                     try {
-                        commentService.add(id, guest.getId(), "동시 댓글");
+                        commentService.add(id, guest.getId(), "동시 댓글", null);
                     } catch (NotFoundException deletedFirst) {
                         // 삭제가 먼저 끝난 경우의 정상 결과
                     }
@@ -180,6 +181,68 @@ class CommentTest extends IntegrationTest {
         mvc.perform(post("/api/v1/posts").with(as(admin)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"" + title + "\",\"content\":\"" + content + "\"}"))
                 .andExpect(status().is(expected));
+    }
+
+    private MockHttpServletRequestBuilder reply(Long postId, Long parentId) {
+        return post("/api/v1/posts/" + postId + "/comments").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"content\":\"답글\",\"parentId\":" + parentId + "}");
+    }
+
+    @Test
+    void repliesAreAllowedOnlyUnderLiveTopLevelCommentsOfTheSamePost() throws Exception {
+        Comment root = comments.save(new Comment(post, admin, "부모"));
+        Comment child = comments.save(Comment.reply(root, guest, "자식"));
+        Comment deleted = new Comment(post, guest, "지운 댓글");
+        deleted.markDeleted();
+        comments.save(deleted);
+        Post otherPost = posts.save(new Post(admin, "다른 글", "본문"));
+
+        mvc.perform(reply(post.getId(), root.getId()).with(csrf()).with(as(guest))).andExpect(status().isCreated());
+        mvc.perform(reply(post.getId(), child.getId()).with(csrf()).with(as(guest)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PARENT"));
+        mvc.perform(reply(post.getId(), deleted.getId()).with(csrf()).with(as(guest))).andExpect(status().isNotFound());
+        mvc.perform(reply(otherPost.getId(), root.getId()).with(csrf()).with(as(guest))).andExpect(status().isNotFound());
+        assertThat(comments.count()).isEqualTo(4);
+
+        // 답글 버튼은 로그인한 회원에게, 삭제되지 않은 일반 댓글에만 보인다.
+        mvc.perform(get("/posts/" + post.getId()))
+                .andExpect(content().string(not(containsString("data-reply"))));
+        mvc.perform(get("/posts/" + post.getId()).with(as(guest)))
+                .andExpect(content().string(containsString("data-parent=\"" + root.getId() + "\"")))
+                .andExpect(content().string(not(containsString("data-parent=\"" + child.getId() + "\""))))
+                .andExpect(content().string(not(containsString("data-parent=\"" + deleted.getId() + "\""))));
+
+        // 부모를 지워도 답글은 남고, 글을 지우면 함께 지워진다.
+        mvc.perform(delete("/api/v1/posts/" + post.getId() + "/comments/" + root.getId() + "?version=0")
+                .with(as(admin)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/posts/" + post.getId()))
+                .andExpect(content().string(containsString("자식")))
+                .andExpect(content().string(not(containsString("부모"))));
+        mvc.perform(delete("/api/v1/posts/" + post.getId() + "?version=0").with(as(admin)).with(csrf()))
+                .andExpect(status().isNoContent());
+        assertThat(comments.count()).isZero();
+    }
+
+    @Test
+    void repliesFollowTheirParentAcrossPages() throws Exception {
+        Comment first = null;
+        Comment last = null;
+        for (int i = 1; i <= 20; i++) {
+            last = comments.save(new Comment(post, guest, "댓글-%02d".formatted(i)));
+            if (first == null) {
+                first = last;
+            }
+        }
+        // 첫 댓글의 답글은 1페이지에 끼어들고, 스무 번째 댓글은 2페이지로 밀린다.
+        mvc.perform(reply(post.getId(), first.getId()).with(csrf()).with(as(guest)))
+                .andExpect(jsonPath("$.page").value(1));
+        mvc.perform(get("/posts/" + post.getId()))
+                .andExpect(content().string(matchesPattern("(?s).*댓글-01.*↳ 답글.*댓글-02.*")))
+                .andExpect(content().string(not(containsString("댓글-20"))));
+        mvc.perform(reply(post.getId(), last.getId()).with(csrf()).with(as(guest)))
+                .andExpect(jsonPath("$.page").value(2));
+        mvc.perform(get("/posts/" + post.getId()).param("commentPage", "2"))
+                .andExpect(content().string(matchesPattern("(?s).*댓글-20.*↳ 답글.*")));
     }
 
     @Test
