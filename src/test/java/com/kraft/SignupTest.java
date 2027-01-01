@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.MailSendException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -63,6 +64,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("인증한 이메일은 같은 세션에서만 가입할 수 있다")
     void verifiedEmailCanSignUpOnlyFromTheSameSession() throws Exception {
         String email = "flow@example.com";
         signup(email, "새회원", PASSWORD, session).andExpect(status().isBadRequest());
@@ -87,6 +89,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("이미 쓰는 이메일과 닉네임을 알려 준다")
     void takenEmailAndNicknameAreReported() throws Exception {
         api("email-code", "{\"email\":\"GUEST@example.com\"}").andExpect(status().isConflict());
         api("nickname-check", "{\"nickname\":\" 손님 \"}").andExpect(jsonPath("$.available").value(false));
@@ -96,6 +99,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("발송과 확인은 같은 잘못된 이메일을 거부한다")
     void sendAndVerifyRejectTheSameInvalidEmails() throws Exception {
         String tooLong = "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "com";
         for (String email : List.of("not-an-email", tooLong)) {
@@ -107,6 +111,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("인증번호는 만료되고 다섯 번 틀리면 쓸 수 없다")
     void codesExpireAndStopAfterFiveWrongTries() {
         JavaMailSender sender = mock(JavaMailSender.class);
         @SuppressWarnings("unchecked")
@@ -132,6 +137,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("재발송에 실패해도 이미 받은 인증번호는 유지한다")
     void failedResendKeepsTheCodeAlreadyDelivered() {
         JavaMailSender sender = mock(JavaMailSender.class);
         var clock = new MovingClock();
@@ -155,6 +161,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("첫 발송에 실패하면 바로 다시 보낼 수 있다")
     void firstFailureAllowsImmediateRetry() {
         JavaMailSender sender = mock(JavaMailSender.class);
         var service = service(sender, new MovingClock());
@@ -164,6 +171,7 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("이메일 인증은 10분 동안 유효하다")
     void verificationIsValidForTenMinutes() throws Exception {
         var expired = new MockHttpSession();
         AccountController.markVerified(expired, "late@example.com", Instant.now().minus(Duration.ofMinutes(10)));
@@ -175,6 +183,7 @@ class SignupTest extends IntegrationTest {
 
     /** 사전 검사를 함께 통과한 동시 가입은 DB 유일 제약에 따라 분류한다. */
     @Test
+    @DisplayName("동시 가입 충돌은 제약 조건에 따라 구분한다")
     void concurrentSignupsAreClassifiedByConstraint() throws Exception {
         assertThat(race("same@example.com", "하나", "same@example.com", "둘"))
                 .containsExactlyInAnyOrder("ok", "DuplicateEmailException");

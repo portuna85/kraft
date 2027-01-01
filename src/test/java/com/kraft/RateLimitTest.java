@@ -2,6 +2,7 @@ package com.kraft;
 
 import com.kraft.config.ratelimit.RateLimitFilter;
 import com.kraft.config.ratelimit.RateLimitProperties;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -33,6 +34,7 @@ class RateLimitTest {
     }
 
     @Test
+    @DisplayName("제한 시간이 지나면 다시 허용하고 만료 항목을 지운다")
     void windowResetsAndExpiredEntriesAreDropped() throws Exception {
         var now = new AtomicLong(1_000);
         var timed = new RateLimitFilter(new RateLimitProperties(two, two, two, two, two), now::get);
@@ -49,6 +51,7 @@ class RateLimitTest {
     }
 
     @Test
+    @DisplayName("API 요청 제한 응답은 공통 오류 형식을 쓴다")
     void apiRejectionsUseTheCommonErrorShape() throws Exception {
         String path = "/api/v1/posts/1/comments";
         var request = new MockHttpServletRequest("POST", path);
@@ -63,6 +66,7 @@ class RateLimitTest {
     }
 
     @Test
+    @DisplayName("잘못된 제한 설정은 기동에 실패한다")
     void invalidLimitsFailAtStartup() {
         assertThatThrownBy(() -> new RateLimitProperties.Limit(0, Duration.ofMinutes(1)))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -73,6 +77,7 @@ class RateLimitTest {
     }
 
     @Test
+    @DisplayName("요청 제한은 주소와 경로별로 적용한다")
     void blocksPerAddressAndEndpoint() throws Exception {
         String comments = "/api/v1/posts/1/comments";
         assertThat(call(comments, "10.0.0.1")).isEqualTo(200);

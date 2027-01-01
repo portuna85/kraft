@@ -4,6 +4,7 @@ import com.kraft.config.auth.AccountPrincipal;
 import com.kraft.service.PostService;
 import com.kraft.web.page.AccountController;
 import org.springframework.mock.web.MockHttpSession;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -25,6 +26,7 @@ class LoggingTest extends IntegrationTest {
     @Autowired TransactionTemplate transaction;
 
     @Test
+    @DisplayName("변경 기록은 커밋 후에만 남긴다")
     void changesAreLoggedOnlyAfterCommit() {
         var principal = new AccountPrincipal(admin);
         SecurityContextHolder.getContext().setAuthentication(
@@ -44,6 +46,7 @@ class LoggingTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("보안 이벤트는 인증 정보 없이 기록한다")
     void securityEventsAreLoggedWithoutCredentials() throws Exception {
         try (var security = new LogCapture("kraft.security")) {
             mvc.perform(post("/login").with(csrf()).param("email", "guest@example.com").param("password", "wrong-pass"));
@@ -66,6 +69,7 @@ class LoggingTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("접근 로그에는 요청·사용자 ID를 남기고 쿼리 문자열은 남기지 않는다")
     void accessLogCarriesRequestAndUserIdButNoQueryString() throws Exception {
         try (var access = new LogCapture("kraft.access")) {
             mvc.perform(delete("/api/v1/posts/999?secret=1&version=0").with(as(admin)).with(csrf()))
@@ -83,6 +87,7 @@ class LoggingTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("로그를 종류별 파일에 남긴다")
     void writesEachLogFile() throws Exception {
         mvc.perform(post("/login").with(csrf()).param("email", "nobody@example.com").param("password", "wrong-pass"));
 

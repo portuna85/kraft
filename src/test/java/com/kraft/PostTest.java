@@ -3,6 +3,7 @@ package com.kraft;
 import com.kraft.domain.post.Post;
 import com.kraft.service.PostService;
 import org.hibernate.SessionFactory;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -33,7 +34,8 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
-    void p01_everyoneReadsOnlyAdminSeesTools() throws Exception {
+    @DisplayName("글은 누구나 읽고 관리 도구는 관리자에게만 보인다")
+    void everyoneReadsPostsButOnlyAdminSeesTools() throws Exception {
         Long id = savedPost().getId();
         for (var request : new org.springframework.test.web.servlet.request.RequestPostProcessor[]{
                 r -> r, as(guest)}) {
@@ -55,7 +57,8 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
-    void p02_guestCannotChangePosts() throws Exception {
+    @DisplayName("일반 회원은 글을 변경할 수 없다")
+    void guestCannotChangePosts() throws Exception {
         Post post = posts.findById(savedPost().getId()).orElseThrow();
         String url = "/api/v1/posts/" + post.getId();
         for (var request : new org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder[]{
@@ -71,7 +74,8 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
-    void p03_serviceRejectsGuestWithoutWebLayer() {
+    @DisplayName("웹 계층 없이도 서비스가 일반 회원을 거부한다")
+    void serviceRejectsGuestWithoutWebLayer() {
         Long id = savedPost().getId();
         SecurityContextHolder.getContext()
                 .setAuthentication(new TestingAuthenticationToken("guest", null, "ROLE_GUEST"));
@@ -82,7 +86,8 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
-    void p04_adminManagesPosts() throws Exception {
+    @DisplayName("관리자는 글을 작성하고 수정하고 삭제한다")
+    void adminCreatesUpdatesAndDeletesPosts() throws Exception {
         mvc.perform(post("/api/v1/posts").with(as(admin)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").isNumber());
@@ -101,6 +106,7 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("마지막을 넘는 페이지는 404다")
     void pagesBeyondTheLastOneAreMissing() throws Exception {
         mvc.perform(get("/")).andExpect(status().isOk());
         Long id = savedPost().getId();
@@ -115,7 +121,8 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
-    void d01_pagingWithoutPerAuthorQueries() throws Exception {
+    @DisplayName("글 목록은 작성자별 추가 조회 없이 페이지를 나눈다")
+    void postListPagesWithoutPerAuthorQueries() throws Exception {
         for (int i = 1; i <= 12; i++) {
             posts.save(new Post(i % 2 == 0 ? admin : guest, "글-%02d".formatted(i), "본문"));
         }

@@ -4,6 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -68,12 +69,14 @@ class MigrationTest {
     }
 
     @Test
-    void emptyDatabase() {
+    @DisplayName("빈 DB는 충돌 없이 마이그레이션한다")
+    void emptyDatabaseMigratesWithoutCollisions() {
         assertThat(collisions()).isEmpty();
         flyway("latest").migrate();
     }
 
     @Test
+    @DisplayName("만들어진 닉네임이 겹치면 정리해야 마이그레이션된다")
     void generatedNameCollidesUntilCleanedUp() {
         member(1, "abc");
         member(2, "abc");
@@ -87,6 +90,7 @@ class MigrationTest {
     }
 
     @Test
+    @DisplayName("닉네임 충돌로 중단돼도 이미 바뀐 이름은 남는다")
     void collisionStopsMigrationAfterNamesAlreadyChanged() {
         member(1, "abc");
         member(2, "abc");
@@ -97,7 +101,8 @@ class MigrationTest {
     }
 
     @Test
-    void longNamesCaseVariantsAndSeveralGroups() {
+    @DisplayName("긴 이름, 대소문자 변형, 여러 중복 그룹을 안전하게 바꾼다")
+    void longNamesCaseVariantsAndSeveralGroupsAreRenamedSafely() {
         String longName = "가".repeat(30);
         member(1, longName);
         member(2, longName);

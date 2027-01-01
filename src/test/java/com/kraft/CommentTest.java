@@ -6,6 +6,7 @@ import com.kraft.service.CommentService;
 import com.kraft.service.PostService;
 import com.kraft.web.error.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -44,7 +45,8 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
-    void c01_onlyMembersComment() throws Exception {
+    @DisplayName("댓글은 회원만 쓸 수 있다")
+    void onlyMembersCanComment() throws Exception {
         mvc.perform(comment(post.getId(), "방문자").with(csrf()))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         mvc.perform(comment(post.getId(), "손님 댓글").with(csrf()).with(as(guest)))
@@ -55,7 +57,8 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
-    void c02_onlyAuthorOrAdminEditsAndDeletes() throws Exception {
+    @DisplayName("댓글 수정과 삭제는 작성자와 관리자만 할 수 있다")
+    void onlyAuthorOrAdminEditsAndDeletes() throws Exception {
         Comment own = comments.save(new Comment(post, guest, "내 댓글"));
         Comment others = comments.save(new Comment(post, admin, "남 댓글"));
         Post otherPost = posts.save(new Post(admin, "다른 글", "본문"));
@@ -89,6 +92,7 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("댓글 수정·삭제 버튼은 작성자와 관리자에게만 보인다")
     void commentButtonsVisibleToOwnerOrAdminOnly() throws Exception {
         Comment others = comments.save(new Comment(post, admin, "남 댓글"));
         String url = "/api/v1/posts/" + post.getId() + "/comments/" + others.getId();
@@ -104,7 +108,8 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
-    void c03_missingAndDeletedPosts() throws Exception {
+    @DisplayName("없는 글에는 댓글을 쓸 수 없고 글을 지우면 댓글도 지워진다")
+    void missingPostRejectsCommentsAndDeletedPostRemovesThem() throws Exception {
         mvc.perform(comment(999999L, "x").with(csrf()).with(as(guest))).andExpect(status().isNotFound());
         comments.save(new Comment(post, guest, "함께 삭제"));
         mvc.perform(delete("/api/v1/posts/" + post.getId() + "?version=0").with(as(admin)).with(csrf()))
@@ -113,7 +118,8 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
-    void c03_concurrentDeleteAndCommentLeaveNoOrphans() throws Exception {
+    @DisplayName("글 삭제와 댓글 등록이 겹쳐도 주인 없는 댓글이 남지 않는다")
+    void concurrentDeleteAndCommentLeaveNoOrphans() throws Exception {
         try (var pool = Executors.newFixedThreadPool(2)) {
             for (int i = 0; i < 20; i++) {
                 Long id = posts.save(new Post(admin, "경쟁", "본문")).getId();
@@ -148,7 +154,8 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
-    void s01_missingCsrfTokenIsRejected() throws Exception {
+    @DisplayName("CSRF 토큰이 없으면 거부한다")
+    void missingCsrfTokenIsRejected() throws Exception {
         mvc.perform(post("/api/v1/posts").with(as(admin)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"t\",\"content\":\"c\"}")).andExpect(status().isForbidden());
         mvc.perform(comment(post.getId(), "x").with(as(guest))).andExpect(status().isForbidden());
@@ -157,7 +164,8 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
-    void s02_scriptIsTextAndLengthLimitsHold() throws Exception {
+    @DisplayName("스크립트는 문자로 출력하고 길이 제한을 지킨다")
+    void scriptIsEscapedAndLengthLimitsHold() throws Exception {
         String script = "<script>alert(1)</script>";
         mvc.perform(comment(post.getId(), script).with(csrf()).with(as(guest))).andExpect(status().isCreated());
         mvc.perform(get("/posts/" + post.getId()))
@@ -189,6 +197,7 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("답글은 같은 글의 삭제되지 않은 일반 댓글에만 달 수 있다")
     void repliesAreAllowedOnlyUnderLiveTopLevelCommentsOfTheSamePost() throws Exception {
         Comment root = comments.save(new Comment(post, admin, "부모"));
         Comment child = comments.save(Comment.reply(root, guest, "자식"));
@@ -224,6 +233,7 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("답글은 부모 댓글을 따라 페이지가 나뉜다")
     void repliesFollowTheirParentAcrossPages() throws Exception {
         Comment first = null;
         Comment last = null;
@@ -246,6 +256,7 @@ class CommentTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("댓글은 오래된 순으로 페이지를 나눈다")
     void commentsArePagedOldestFirst() throws Exception {
         for (int i = 1; i <= 21; i++) {
             comments.save(new Comment(post, guest, "댓글-%02d".formatted(i)));

@@ -1,6 +1,7 @@
 package com.kraft;
 
 import jakarta.servlet.Filter;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +38,7 @@ class ContainerExceptionLogTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("처리되지 않은 예외의 메시지는 로그에 남지 않는다")
     void unhandledExceptionMessageIsNotLogged(CapturedOutput output) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/")).build();
         try (var client = HttpClient.newHttpClient()) {

@@ -6,6 +6,7 @@ import com.kraft.service.AccountService;
 import com.kraft.web.page.AccountController;
 import jakarta.validation.Validator;
 import org.springframework.mock.env.MockEnvironment;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
@@ -37,7 +38,8 @@ class AccountTest extends IntegrationTest {
     }
 
     @Test
-    void a01_signupIgnoresRoleAndRejectsDuplicates() throws Exception {
+    @DisplayName("가입은 요청한 역할을 무시하고 중복을 거부한다")
+    void signupIgnoresRequestedRoleAndRejectsDuplicates() throws Exception {
         signup("  New@Example.com ", PASSWORD).andExpect(redirectedUrl("/login?registered"));
         assertThat(users.findByEmail("new@example.com")).get()
                 .satisfies(u -> {
@@ -51,7 +53,8 @@ class AccountTest extends IntegrationTest {
     }
 
     @Test
-    void a02_adminBootstrapNeverPromotesOrDuplicates() {
+    @DisplayName("관리자 생성은 기존 계정을 승격하거나 중복 생성하지 않는다")
+    void adminBootstrapNeverPromotesOrDuplicates() {
         assertThatThrownBy(() -> accountService.createAdmin("other@example.com", "둘", PASSWORD))
                 .isInstanceOf(IllegalStateException.class);
         users.delete(admin);
@@ -69,7 +72,8 @@ class AccountTest extends IntegrationTest {
     }
 
     @Test
-    void a03_loginAndLogout() throws Exception {
+    @DisplayName("로그인 실패는 계정 존재를 알리지 않고 로그아웃하면 세션이 끝난다")
+    void loginFailureHidesAccountExistenceAndLogoutEndsSession() throws Exception {
         for (String email : new String[]{"guest@example.com", "nobody@example.com"}) {
             mvc.perform(post("/login").with(csrf()).param("email", email).param("password", "wrong-password"))
                     .andExpect(redirectedUrl("/login?error")).andExpect(unauthenticated());
@@ -86,6 +90,7 @@ class AccountTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("비밀번호 재설정은 닉네임 없이 되고 다른 정보는 바꾸지 않는다")
     void passwordResetNeedsNoNicknameAndChangesNothingElse() {
         run("reset-password", "admin@example.com", "new-password-1");
         assertThat(encoder.matches("new-password-1",
@@ -109,6 +114,7 @@ class AccountTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("일반 로그인은 이전 글을 잊고 실패 후 재시도는 유지한다")
     void plainLoginForgetsThePostButRetryKeepsIt() throws Exception {
         var session = new MockHttpSession();
         mvc.perform(get("/login").param("postId", "7").param("commentPage", "3").session(session));
@@ -126,6 +132,7 @@ class AccountTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("로그인하면 보던 글로 돌아간다")
     void loginReturnsToThePostTheVisitorCameFrom() throws Exception {
         var session = new MockHttpSession();
         mvc.perform(get("/login").param("postId", "7").session(session)).andExpect(status().isOk());

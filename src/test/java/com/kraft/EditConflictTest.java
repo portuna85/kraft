@@ -6,6 +6,7 @@ import com.kraft.domain.post.Post;
 import com.kraft.service.CommentService;
 import com.kraft.service.PostService;
 import com.kraft.web.error.EditConflictException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -41,6 +42,7 @@ class EditConflictTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("같은 버전에서 두 번째 저장은 거부한다")
     void secondSaveFromTheSameVersionIsRejected() throws Exception {
         Long id = posts.save(new Post(admin, "원래", "본문")).getId();
         save(id, "첫 저장", ",\"version\":0").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
@@ -54,6 +56,7 @@ class EditConflictTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("조회와 커밋 사이의 동시 변경은 거부한다")
     void concurrentChangeBetweenReadAndCommitIsRejected() {
         login();
         Long id = posts.save(new Post(admin, "원래", "본문")).getId();
@@ -74,6 +77,7 @@ class EditConflictTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("삭제된 댓글의 내용과 삭제 시각은 바뀌지 않는다")
     void deletedCommentKeepsContentAndDeletionTime() {
         var actor = login();
         Post post = posts.save(new Post(admin, "제목", "본문"));
@@ -90,6 +94,7 @@ class EditConflictTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("등록한 댓글의 페이지는 삭제 표시 행까지 세어 알려 준다")
     void createdCommentReportsItsPageIncludingDeletedRows() throws Exception {
         Post post = posts.save(new Post(admin, "제목", "본문"));
         for (int i = 0; i < 19; i++) {
