@@ -39,6 +39,11 @@ out/
 ### Logs ###
 /logs/
 
+### DB dumps ###
+*.sql.gz
+*.dump
+/kraft*.sql
+
 ### Secrets ###
 .env
 *.env

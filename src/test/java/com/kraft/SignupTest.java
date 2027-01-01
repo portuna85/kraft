@@ -96,6 +96,17 @@ class SignupTest extends IntegrationTest {
     }
 
     @Test
+    void sendAndVerifyRejectTheSameInvalidEmails() throws Exception {
+        String tooLong = "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "com";
+        for (String email : List.of("not-an-email", tooLong)) {
+            api("email-code", "{\"email\":\"" + email + "\"}")
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors[0].field").value("email"));
+            api("email-verification", "{\"email\":\"" + email + "\",\"code\":\"123456\"}")
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors[0].field").value("email"));
+        }
+    }
+
+    @Test
     void codesExpireAndStopAfterFiveWrongTries() {
         JavaMailSender sender = mock(JavaMailSender.class);
         @SuppressWarnings("unchecked")
